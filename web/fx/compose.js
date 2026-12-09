@@ -58,7 +58,7 @@ let T3 = null; export const setText3 = m => { T3 = m; };
 // slot 18: three 512x160 text strips (0xc8 where the GDI text is: "work", "consume", "sleep" in Impact 160), added at row 96 by tracker position; the player supplies them
 // slot 11 clock: ms since its first enabled frame; +400 ms is FITTED on the golden frames (99.3-99.7% pixel agreement at that offset, the original's start clock is machine dependent)
 const t11 = ms => Math.max(0, ms - (t0Of(0xc00) + 40)) + 400;
-let M11 = null; export const setSlot11 = ab => { M11 = s11.parse(ab); };
+let M11 = null; export const setSlot11 = meshes => { M11 = meshes; };
 let STRIPS = null; export const setStrips = s => { STRIPS = s; };
 const axOfClock = ms => { const R = ROWS || [0]; let lo = 0, hi = R.length - 1; const a = ms - 800; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R[m] <= a) lo = m; else hi = m - 1; } return ((lo >> 6) << 8) | (lo & 63); };
 // ms = video clock; grain(i) -> 0..31 for slot 24 (random in the original)

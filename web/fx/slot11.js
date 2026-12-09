@@ -1,7 +1,6 @@
 // Slot 11 (orders 12-14): 102 flat meshes (material type 199 = custom face draw 0x403d30: flat colour 0x82, pixels SET) seen by a keyframe camera. Frame 0x403e30, keyframes 0x4110b0 (26 x {time, pos xyz, target xyz},
 // Catmull-Rom Hermite 0x404010/0x4043b0, tension 0.5, time = ftol((now-t0)*18*0.001) % 250, note y/z are swapped before 0x409a71), fov 20, palette level
-// max(0x82, ftol(255 - (now-t0)*0.125)). The meshes are built at init by a 3DS chunk loader (0x407d80); they are NOT ported but dumped from the emulator
-// (assets/slot11.bin: u32 nobj; per object u32 nv, u32 nf, nv*3 f32, nf*3 u16). Checked against the original: re/oracle_slot11.py, re/fxcheck_slot11.mjs.
+// max(0x82, ftol(255 - (now-t0)*0.125)). The meshes are read at init (0x403d70) from a chunk stream in the EXE (0x411464, 0x3619 bytes) by loadMeshes() below.
 import { renderScene } from './scene3d.js';
 import { camera } from './engine3d.js';
 import { lookAt } from './slot18.js';
@@ -54,18 +53,31 @@ export function keyframe(t, tn = f(0.5)) {
   });
 }
 export const level = dt => Math.max(0x82, Math.trunc(f(255 - f(dt * f(0.125)))));
-// meshes: ArrayBuffer of assets/slot11.bin; dt = now - t0 (ms), t0 = clock of the first enabled frame; buf = {d, pitch, w, h}
-export function parse(ab) {
-  const dv = new DataView(ab), n = dv.getUint32(0, true), M = []; let p = 4;
-  for (let i = 0; i < n; i++) {
-    const nv = dv.getUint32(p, true), nf = dv.getUint32(p + 4, true); p += 8;
-    const V = [], F = [];
-    for (let k = 0; k < nv; k++, p += 12) V.push([dv.getFloat32(p, true), dv.getFloat32(p + 4, true), dv.getFloat32(p + 8, true)]);
-    for (let k = 0; k < nf; k++, p += 6) F.push({ i: [dv.getUint16(p, true), dv.getUint16(p + 2, true), dv.getUint16(p + 4, true)], flag3c: false, type: 199 });
-    M.push({ V, faces: F, ang: [0, 0, 0], pos: [0, 0, 0], euler: true, wire: false });
-  }
+// Mesh loader = 0x407d80/0x407dd3 + chunk handlers (table 0x4151d8). The stream is a list of chunks {u8 id, u16 length (header included)};
+// the reader (0x40bcc0..0x40bd4d) keeps a 16-bit position. Known ids: 0x10 = group (two u16 skipped, then child chunks), 0x20 = mesh
+// (0x407ba5: u8 nv, u16 nf, nv x 3 coordinates, nf x 3 u8 vertex indices stored in reverse order; each coordinate is an s16 divided
+// by 255 with idiv, i.e. truncated to an integer, then fild), 0x30 = camera, 0x40 = nothing. After each chunk the position jumps to its end.
+// The mesh handler also draws 6 rand() per face for face UVs (scaled by the constant at 0x410388); type 199 never reads them, so they are not kept here.
+export function loadMeshes(stream) {
+  const M = [], u16 = p => stream[p] | stream[p + 1] << 8, s16 = p => (u16(p) << 16) >> 16;
+  const walk = (pos, end) => {
+    while (pos < end) {
+      const id = stream[pos], len = u16(pos + 1); let p = pos + 3;
+      if (id === 0x10) walk(p + 4, pos + len);
+      else if (id === 0x20) {
+        const nv = stream[p], nf = u16(p + 1); p += 3;
+        const V = [], F = [];
+        for (let k = 0; k < nv; k++, p += 6) V.push([(s16(p) / 255) | 0, (s16(p + 2) / 255) | 0, (s16(p + 4) / 255) | 0]);   // integer quotient (no -0: fild of 0 is +0)
+        for (let k = 0; k < nf; k++, p += 3) F.push({ i: [stream[p + 2], stream[p + 1], stream[p]], flag3c: false, type: 199 });
+        M.push({ V, faces: F, ang: [0, 0, 0], pos: [0, 0, 0], euler: true, wire: false });
+      }
+      pos = (pos + len) & 0xffff;
+    }
+  };
+  walk(0, stream.length);
   return M;
 }
+export const MESH_STREAM = [0x411464, 0x3619];
 const CF = camera(512, 384, 20, 0.75);
 export function cameraAt(dt) {
   const t = Math.trunc(f(f(dt * 18) * f(0.001))) % 250, [x, y, z, tx, ty, tz] = keyframe(t);
