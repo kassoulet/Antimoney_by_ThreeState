@@ -2,10 +2,34 @@ import { render, setRows, setMask, setStrips, setSlot11, setMask16, setStrips23,
 import { build as buildImages13 } from './fx/fx13.js';
 import { loadExeData, bytes } from './fx/exedata.js';
 import { loadMeshes, MESH_STREAM } from './fx/slot11.js';
-const cv = document.getElementById('cv'), g = cv.getContext('2d'), au = document.getElementById('au'), pp = document.getElementById('pp'), sk = document.getElementById('seek'), tm = document.getElementById('tm');
+import { renderSong, songHash, RATE } from './audio/music.js';
+import { Rand } from './fx/rand.js';
+const cv = document.getElementById('cv'), g = cv.getContext('2d'), pp = document.getElementById('pp'), sk = document.getElementById('seek'), tm = document.getElementById('tm');
 const img = g.createImageData(512, 384), px = new Uint32Array(img.data.buffer), idx = new Uint8Array(512 * 384);
-let R = [0]; // first-pass time (ms) of each order*64+row
-Promise.all([fetch('assets/rows.json').then(r => r.json()).then(r => { R = r; setRows(r); }), loadExeData('assets/exedata.bin').then(() => { buildImages13(); setSlot11(loadMeshes(bytes(...MESH_STREAM))); })]).then(() => { window.demoReady = true; pp.disabled = false; pp.textContent = 'play'; });
+let R = [0]; // first-pass time (ms) of each order*64+row, on the audio clock
+// Audio: the ported synth renders the whole pass (sample bank precalc + MXM player, web/audio/) into one AudioBuffer at load; the clock is the
+// buffer position (seek = restart the buffer at an offset). The song's own row table drives the scene script.
+const SONG_S = 179.5, actx = new AudioContext({ sampleRate: RATE });
+let song = null, src = null, t0 = 0, pausedAt = 0;
+const au = window.clock = {
+  get currentTime() { return src ? Math.min(actx.currentTime - t0, SONG_S) : pausedAt; },
+  set currentTime(t) { const playing = !!src; if (playing) stop(); pausedAt = Math.max(0, Math.min(t, SONG_S)); if (playing) start(); },
+  get paused() { return !src; },
+  play() { actx.resume(); start(); }, pause() { stop(); },
+};
+function start() {
+  src = actx.createBufferSource(); src.buffer = song; src.connect(actx.destination);
+  t0 = actx.currentTime - pausedAt; src.start(0, pausedAt);
+  const me = src; src.onended = () => { if (src === me) { pausedAt = SONG_S; src = null; pp.textContent = 'play'; } };
+}
+function stop() { if (!src) return; pausedAt = au.currentTime; const s = src; src = null; s.stop(); }
+loadExeData('assets/exedata.bin').then(() => new Promise(ok => setTimeout(ok, 0))).then(() => {
+  buildImages13(); setSlot11(loadMeshes(bytes(...MESH_STREAM)));
+  const S = renderSong(new Rand(1).rand, SONG_S);   // the precalc draws the first 187408 rand() values (compose.js PRECALC_RAND)
+  song = actx.createBuffer(2, S.left.length, RATE); song.copyToChannel(S.left, 0); song.copyToChannel(S.right, 1);
+  R = S.rows; setRows(R); window.songInfo = { rows: R, lead: S.lead, frames: S.left.length, hash: songHash(S.left, S.right) };   // for tools/fftest.mjs
+  window.demoReady = true; pp.disabled = false; pp.textContent = 'play';
+});
 // slot 4 mask: the original draws "3" (Arial, 255 px, bold; GDI via 0x40bd9a) into a 256x256 buffer and keeps pixels > 0x20; approximated with canvas text
 { const c = document.createElement('canvas'); c.width = c.height = 256; const t = c.getContext('2d'); t.fillStyle = '#fff'; t.font = 'bold 255px Arial, sans-serif'; t.textAlign = 'center'; t.textBaseline = 'top'; t.fillText('3', 128, -30);
   const d = t.getImageData(0, 0, 256, 256).data, m = new Uint8Array(65536); for (let i = 0; i < 65536; i++) m[i] = d[4 * i + 3] > 0x20 ? 0xff : 0; setMask(m); }
@@ -43,6 +67,6 @@ function draw() {
   g.putImageData(img, 0, 0); tm.textContent = au.currentTime.toFixed(1); if (document.activeElement !== sk) sk.value = au.currentTime * 10;
   requestAnimationFrame(draw);
 }
-pp.onclick = () => { au.paused ? au.play() : au.pause(); pp.textContent = au.paused ? 'play' : 'pause'; };
+pp.onclick = () => { if (au.paused && au.currentTime >= SONG_S) au.currentTime = 0; au.paused ? au.play() : au.pause(); pp.textContent = au.paused ? 'play' : 'pause'; };
 sk.oninput = () => { au.currentTime = sk.value / 10; };
 draw();

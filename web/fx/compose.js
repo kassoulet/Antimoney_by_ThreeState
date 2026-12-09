@@ -37,13 +37,13 @@ export function state(ax, ms, n = frameOf(ms)) {
   const t = (ms - 800) / 1000;
   if (on.has(11) && ROWS) s.lvl = s11.level(t11(ms));   // slot 11: max(0x82, ftol(255 - dt*0.125)), derived
   if (on.has(4)) s.lvl = TL ? new Rand(TL.st[4][n]).rand() % 100 + 100 : 100;        // slot 4 frame (0x402029): level = rand() % 100 + 100, from the shared generator
-  if (on.has(15)) s.lvl = ROWS ? s15.params(ms, t0Of(0x1600)).lvl : Math.trunc(159.5 + 59.5 * Math.cos(2 * Math.PI * (t - 143.1) / 6.25)); // slot 15: ftol(sin(dt*0.001)*60+160), derived (fitted fallback without rows.json)
+  if (on.has(15)) s.lvl = ROWS ? s15.params(ms, t0Of(0x1600)).lvl : Math.trunc(159.5 + 59.5 * Math.cos(2 * Math.PI * (t - 143.1) / 6.25)); // slot 15: ftol(sin(dt*0.001)*60+160), derived (fitted fallback without the row table)
   if (on.has(18)) { const l = s18.level(Math.max(0, ax - 1)); if (l !== null) s.lvl = l; }       // slot 18: min(255, ftol((pos-0x1a00)*2.5+100)) from 0x1a00 on, derived
   return s;
 }
 // clock of the last disabled frame before the command at script position t (what the slots store as their start time), on the 40 ms grid
 const t0Of = t => Math.ceil(ROWS[(t >> 8 << 6) + (t & 63)] / 40) * 40 + 800 - 40;
-// rows.json (ms of each order*64+row, audio clock; video clock = audio + 800) lets slot 12 replay its tracker-dependent rotation signs; setRows before render
+// the row table (ms of each order*64+row, audio clock, from web/audio/music.js; video clock = audio + 800) lets slot 12 replay its tracker-dependent rotation signs; setRows before render
 let ROWS = null;
 export const setRows = r => { ROWS = r; };
 // slot 4: needs a 256x256 0/0xff text mask (GDI text in the original, blank under the emulator): the player supplies a canvas-rendered one; without it slot 4 draws nothing
