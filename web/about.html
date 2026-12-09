@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3s-money - the original demo</title>
+<meta name="description" content="antimoney by Three State: a 64 KB Windows intro, its credits and how the original is built.">
+<link rel="stylesheet" href="site.css">
+</head><body>
+<nav class="site"><span class="brand">3s-money</span><a href="index.html">Player</a><a class="on" href="about.html">The demo</a><a href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a></nav>
+<main class="doc">
+<h1>antimoney</h1>
+<p class="lead">Three State (production #5) - 64 KB Windows intro, DirectDraw 512x384 in two colours, DirectSound - <a href="index.html">watch it</a></p>
+<p>The info file subtitles it "themediahypesuselessinformationaimedatpollutingthemindsoftheyoung" and sums it up as "all we do is work, consume and sleep. shouldn't there be more to life than this?". Those words come back on screen ("work consume sleep", "heavy TRAFFIC reported", "i am not feeling so coca cola today") over three minutes of black-and-white effects synchronised to its own music. The file_id.diz says "LTP4 64k"; the executable is dated 26 August 2000.</p>
+<h2>Credits (from the info file)</h2>
+<table>
+<tr><th>"cheap entertainment providers"</th><td>stevie, sarix, sagacity</td></tr>
+<tr><th>"decibels"</th><td>rez</td></tr>
+</table>
+<h2>What is in the 64 KB</h2>
+<p>One UPX-packed executable and nothing else. Unpacked, it holds the code, a 36 KB tracker module, six short half-rate samples, eleven small parameter blocks from which the other instruments are synthesised at start-up, four 1-bit pictures, one compact mesh scene of 102 objects and the text of the scrolling lines. Everything else (the star warp, the voxel landscape, the particle text, the walkers on a graph, the sprite ribbon, the cubes, the grain) is computed. Fonts come from Windows: the demo asks GDI to draw its words (Impact, Arial, Courier) into byte buffers at start-up.</p>
+<p>The screen is 8-bit but the palette only ever has two colours: every effect adds into one byte buffer, and the palette turns every index below a threshold white and the rest black. Fades are moves of that threshold.</p>
+<p>A 60-entry script fires effect commands from the music's position (order and row), so the picture is a function of the music clock. The music is played by a thread that the main loop never waits for.</p>
+<h2>Files</h2>
+<p><code>3s-money.exe</code> (65536 bytes), <code>3s-money.txt</code> (info file), <code>file_id.diz</code>. The originals are not served by this site.</p>
+</main></body></html>

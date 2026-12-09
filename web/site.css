@@ -1,0 +1,11 @@
+:root{color-scheme:dark}
+body{margin:0;background:#111;color:#ddd;font:15px/1.55 system-ui,sans-serif}
+nav.site{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 16px;background:#1b1b1b;border-bottom:1px solid #333}
+nav.site a{color:#bbb;text-decoration:none}nav.site a.on,nav.site a:hover{color:#ff8fb0}nav.site .brand{font-weight:bold;color:#fff;margin-right:8px}
+main.doc{max-width:760px;margin:0 auto;padding:16px}
+main.doc a{color:#ff8fb0}
+h1{margin:.4em 0 .2em}h2{margin-top:1.6em;border-bottom:1px solid #333}
+.lead{color:#aaa}
+table{border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:3px 10px 3px 0}th{color:#aaa;font-weight:normal}
+pre{background:#1b1b1b;padding:8px 10px;overflow:auto;font-size:13px}
+code{font-size:13px}

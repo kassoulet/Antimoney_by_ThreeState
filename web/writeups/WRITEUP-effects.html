@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>3s-money (Three State "antimoney", 64k) - effects</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
     div.columns{display: flex; gap: min(4vw, 1.5em);}
@@ -61,6 +64,9 @@ images</a></li>
 grain</a></li>
 <li><a href="#slot-22-zoomglow" id="toc-slot-22-zoomglow">Slot 22:
 zoom/glow</a></li>
+<li><a href="#music-a-4-kb-tracker-module-and-a-sample-synthesiser"
+id="toc-music-a-4-kb-tracker-module-and-a-sample-synthesiser">Music: a 4
+KB tracker module and a sample synthesiser</a></li>
 <li><a href="#2d3d-art-used" id="toc-2d3d-art-used">2D/3D art used</a>
 <ul>
 <li><a href="#embedded-1-bit-pictures-slot-13-4-images"
@@ -81,10 +87,10 @@ code</a></li>
 </nav>
 <h1 id="3s-money-three-state-antimoney-64k---effects">3s-money (Three
 State "antimoney", 64k) - effects</h1>
-<p>Status: partial. Ported: slot 3 (star/kaleidoscope, text overlay with
-canvas glyphs), slot 13 (images), grain. Everything else is documented
-below but not ported. See <code>README.md</code> for the honest
-table.</p>
+<p>Status: every effect slot and the music are ported to readable JS;
+most are bit-exact against the original run under Unicorn (text drawn by
+Windows GDI is approximated with canvas fonts). See
+<code>README.md</code> for the honest table with the numbers.</p>
 <h2 id="structure">Structure</h2>
 <ul>
 <li>25 effect "slots" (12-byte records at 0x431838: init, per-frame,
@@ -141,14 +147,23 @@ log table pointer stops at index 118), not 120.</p>
 <h2 id="slot-13-images">Slot 13: images</h2>
 <p>Four 512x384 pictures built at init from embedded bitmaps
 (<code>v = (255-v) &amp; 0x7f</code>), added with <code>paddusb</code>
-to the screen; command 6 selects the image (0..3 at orders 12-14). We
-ship the four images dumped from the emulator
-(<code>web/assets/fx13.bin</code>).</p>
+to the screen; command 6 selects the image (0..3 at orders 12-14). The
+player builds them the same way from the EXE's bitmap bytes
+(<code>web/fx/fx13.js</code> <code>build()</code>), 0 differing bytes
+against the emulator's memory.</p>
 <h2 id="slot-24-grain">Slot 24: grain</h2>
-<p>768x512 buffer of <code>rand() &amp; 31</code>, added (wrapping
-<code>paddb</code>) at a random offset <code>rand() % 0x30000</code>
-every frame. Not reproducible without the MSVCRT LCG state, approximated
-with <code>Math.random</code>.</p>
+<p>768x512 texture built at init: 600 "3state" and 600 "antimoney"
+(Courier 10, GDI) at <code>rand()</code> positions, then every byte =
+<code>(coverage &amp; 1) * 0x3f + (rand() &amp; 31)</code>; each frame
+it is added (wrapping <code>paddb</code>: the wraps are the speckle) at
+the offset <code>rand() % 0x30000</code>. There is one MSVCRT
+<code>rand()</code> (LCG <code>s = s*214013 + 2531011</code>,
+<code>(s &gt;&gt; 16) &amp; 0x7fff</code>) shared by the whole program,
+so the port draws from one generator in the original's call order: the
+music precalc first (187408 values for the noise oscillators), then the
+slot inits, then per frame slots 4, 12, 16 (which re-seeds it), 17 and
+24. 604 of 606 golden frames of the opening come out byte-exact, grain
+included.</p>
 <h2 id="slot-22-zoomglow">Slot 22: zoom/glow</h2>
 <p>After the other effects, the screen is halved and four mirrored
 quadrants (256x192, sampling walks outwards from the centre at a
@@ -158,6 +173,38 @@ is blended with an already-zoomed neighbour: a recursive blur/zoom that
 turns hard lines into the soft noise floor seen in orders 18-20. Then
 x2. MMX details: the 16-bit lane low bytes are junk from earlier
 registers (see NOTES). Port is within +-1..3 LSB of the original.</p>
+<h2 id="music-a-4-kb-tracker-module-and-a-sample-synthesiser">Music: a 4
+KB tracker module and a sample synthesiser</h2>
+<p>The song is an MXM module (36893 bytes, 28 orders, 12 channels, 17
+instruments) whose samples are made at load time, before the effects'
+inits, into a 2.2 MB bank:</p>
+<ul>
+<li>six short 8-bit samples (drums, a voice) are stored at half rate;
+every byte is written twice;</li>
+<li>eleven instruments are synthesised from parameter blocks of 60 to
+182 bytes: three oscillators (saw, sine, square or noise from
+<code>rand()</code>) play a note pattern of 2756 samples per row, with a
+linear decay per row, through two cascaded resonant 2-pole sections
+(low-pass, or high-pass as input minus low-pass) whose cutoff and
+resonance follow a second pattern, then an optional feedback echo; the
+top byte of each 16-bit result is kept. The filter coefficients are
+recomputed for every sample from a 512-entry tan table.</li>
+</ul>
+<p>Playback is a separate thread that wakes every ~25 ms, asks
+DirectSound how far the play cursor has gone and renders exactly that
+many frames: the tracker ticks (2.5/BPM s), and a plain integer mixer
+adds every active channel with 16.16 linear interpolation, volume x (255
+- pan) and volume x pan, into a 32-bit buffer that is clamped to +-32500
+on the way to 16 bits. The mixer does not test for the sample end per
+sample: it computes how many output frames fit before the end with one
+64/32 division, mixes that many, then handles the loop.</p>
+<p>The player supports fewer XM effects than the format: no arpeggio,
+vibrato, portamento up/down, pattern break or position jump (orders
+always run in sequence), envelopes are parsed but never evaluated,
+volume-column slides are stored but never applied, a note delay drops
+the note, and the volume-column "pan slide right" starts from the volume
+instead of the pan. The port keeps all of that, so it is
+sample-exact.</p>
 <h2 id="2d3d-art-used">2D/3D art used</h2>
 <p>The demo is a single UPX-packed PE with no other data files (the
 folder holds only the exe and text files), so all art lives in the
@@ -188,10 +235,9 @@ bit 0 -&gt; 0x00) at destination <strong>(288,247), (176,159),
 <code>paddusb</code> to the screen, so they show as white shapes on
 black after the palette threshold.</li>
 <li><strong>Check</strong>: decoding the blobs this way reproduces the
-emulator's dump <code>re/fx13.raw</code>
-(<code>web/assets/fx13.bin</code>) with <strong>0 differing bytes in all
-four buffers</strong>; the pixels outside the bitmap rectangles are
-0.</li>
+emulator's dump <code>re/fx13.raw</code> with <strong>0 differing bytes
+in all four buffers</strong> (<code>node re/fxcheck_exedata.mjs</code>,
+786,432 bytes); the pixels outside the bitmap rectangles are 0.</li>
 <li><strong>Content</strong> (what the pictures show): stylised credit
 cards with big type and a name label: "hacker ... SAGACITY", "the most
 sought-after stuntman ... SARIX", "eminent design activist ... STEVIE",
@@ -217,12 +263,14 @@ includes the 3-byte header). The block is one chunk <code>0x10</code>
 <strong>102 chunks of id 0x20</strong> (mesh) that tile the block
 exactly. Mesh chunk: <code>u8 nverts, u16 nfaces</code>,
 <code>nverts * 3 * s16</code> coordinates (the loader divides each by
-255 to get a float), <code>nfaces * 3 * u8</code> triangle indices, then
-14 bytes the mesh handler does not read (their meaning was not
-determined). The loader also draws <strong>six <code>rand()</code>
-values per face, scaled by 1/256</strong>, into the face record (use not
-determined, so face attributes that depend on <code>rand()</code> are
-not stored in the file).</li>
+255 with an integer <code>idiv</code>, so every coordinate is a whole
+number, then loads it with <code>fild</code>),
+<code>nfaces * 3 * u8</code> triangle indices, then 14 bytes the mesh
+handler does not read (their meaning was not determined). The loader
+also draws <strong>six <code>rand()</code> values per face, scaled by
+1/256</strong>, into the face record (use not determined, so face
+attributes that depend on <code>rand()</code> are not stored in the
+file).</li>
 <li><strong>Totals</strong>: 1,246 vertices, 1,442 triangles; per mesh
 4..114 vertices and 2..224 faces. 68 objects are 4-vertex / 2-face
 quads, 16 are 8-vertex / 12-face boxes (including two long slabs,
@@ -231,8 +279,12 @@ are 42 v / 80 f bowls, and 14 more are irregular pieces of 21..64
 vertices (n-2 faces). Coordinates span x -106..74, y -1.6..44, z -79..65
 (units of the /255 scale). The wireframe shows all 102 objects as
 stored, in a fixed view.</li>
-<li><strong>Status</strong>: slot 11 is not ported (README), so these
-meshes are only decoded here, not used by the web player. <img
+<li><strong>Status</strong>: the player reads the meshes from these
+bytes with a port of the loader (<code>web/fx/slot11.js</code>
+<code>loadMeshes</code>); the result equals the emulator's scene after
+init, 0 of 24,424 bytes differ (<code>node re/fxcheck_exedata.mjs</code>
+against <code>re/slot11.dump.bin</code>), and slot 11's frames are exact
+(<code>re/fxcheck_slot11.mjs</code>, 30 frames, 0 bytes). <img
 src="figures/art_meshes_wire.png" alt="102 meshes" /> <img
 src="figures/art_meshes_all_overlay.png"
 alt="all meshes together" /></li>
@@ -273,8 +325,10 @@ generated by code (subdivided icosahedron, slerped edges, radius 150)
 and a 256x256 radial-gradient texture; bit-exact vs the emulator with
 the grain off (<code>web/fx/slot5.js</code>, <code>re/NOTES.md</code>
 Update 5).</li>
-<li><strong>Images 0..3 in the player</strong>: stored as the emulator
-dump <code>web/assets/fx13.bin</code>, 4 x 196,608 bytes.</li>
+<li><strong>EXE data in the player</strong>: the bitmap and mesh bytes
+above are copied unchanged from the unpacked EXE into
+<code>web/assets/exedata.bin</code> (<code>re/mkexedata.py</code>, 39
+KB); the images and meshes are built from them in JS at load time.</li>
 </ul>
 <h2 id="not-ported">Not ported</h2>
 <p>3D engine scenes (all done, slot 14 included; 10, 11, 17, 18 are

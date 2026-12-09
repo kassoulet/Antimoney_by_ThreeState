@@ -1,6 +1,6 @@
 # 3s-money (Three State "antimoney", 64k) - effects
 
-Status: partial. Ported: slot 3 (star/kaleidoscope, text overlay with canvas glyphs), slot 13 (images), grain. Everything else is documented below but not ported. See `README.md` for the honest table.
+Status: every effect slot and the music are ported to readable JS; most are bit-exact against the original run under Unicorn (text drawn by Windows GDI is approximated with canvas fonts). See `README.md` for the honest table with the numbers.
 
 ## Structure
 - 25 effect "slots" (12-byte records at 0x431838: init, per-frame, command handler). Every frame all per-frame callbacks run; each tests its own enable flag.
@@ -16,10 +16,19 @@ Check: texture bit-exact vs the original routine under Unicorn (grain off); gold
 Four 512x384 pictures built at init from embedded bitmaps (`v = (255-v) & 0x7f`), added with `paddusb` to the screen; command 6 selects the image (0..3 at orders 12-14). The player builds them the same way from the EXE's bitmap bytes (`web/fx/fx13.js` `build()`), 0 differing bytes against the emulator's memory.
 
 ## Slot 24: grain
-768x512 buffer of `rand() & 31`, added (wrapping `paddb`) at a random offset `rand() % 0x30000` every frame. Not reproducible without the MSVCRT LCG state, approximated with `Math.random`.
+768x512 texture built at init: 600 "3state" and 600 "antimoney" (Courier 10, GDI) at `rand()` positions, then every byte = `(coverage & 1) * 0x3f + (rand() & 31)`; each frame it is added (wrapping `paddb`: the wraps are the speckle) at the offset `rand() % 0x30000`. There is one MSVCRT `rand()` (LCG `s = s*214013 + 2531011`, `(s >> 16) & 0x7fff`) shared by the whole program, so the port draws from one generator in the original's call order: the music precalc first (187408 values for the noise oscillators), then the slot inits, then per frame slots 4, 12, 16 (which re-seeds it), 17 and 24. 604 of 606 golden frames of the opening come out byte-exact, grain included.
 
 ## Slot 22: zoom/glow
 After the other effects, the screen is halved and four mirrored quadrants (256x192, sampling walks outwards from the centre at a fixed-point step of 0xfe/256 per pixel) add `LUT[0x80 + bilinear]` to each pixel in place, so every pixel is blended with an already-zoomed neighbour: a recursive blur/zoom that turns hard lines into the soft noise floor seen in orders 18-20. Then x2. MMX details: the 16-bit lane low bytes are junk from earlier registers (see NOTES). Port is within +-1..3 LSB of the original.
+
+## Music: a 36 KB tracker module and a sample synthesiser
+The song is an MXM module (36893 bytes, 28 orders, 12 channels, 17 instruments) whose samples are made at load time, before the effects' inits, into a 2.2 MB bank:
+- six short 8-bit samples (drums, a voice) are stored at half rate; every byte is written twice;
+- eleven instruments are synthesised from parameter blocks of 60 to 182 bytes: three oscillators (saw, sine, square or noise from `rand()`) play a note pattern of 2756 samples per row, with a linear decay per row, through two cascaded resonant 2-pole sections (low-pass, or high-pass as input minus low-pass) whose cutoff and resonance follow a second pattern, then an optional feedback echo; the top byte of each 16-bit result is kept. The filter coefficients are recomputed for every sample from a 512-entry tan table.
+
+Playback is a separate thread that wakes every ~25 ms, asks DirectSound how far the play cursor has gone and renders exactly that many frames: the tracker ticks (2.5/BPM s), and a plain integer mixer adds every active channel with 16.16 linear interpolation, volume x (255 - pan) and volume x pan, into a 32-bit buffer that is clamped to +-32500 on the way to 16 bits. The mixer does not test for the sample end per sample: it computes how many output frames fit before the end with one 64/32 division, mixes that many, then handles the loop.
+
+The player supports fewer XM effects than the format: no arpeggio, vibrato, portamento up/down, pattern break or position jump (orders always run in sequence), envelopes are parsed but never evaluated, volume-column slides are stored but never applied, a note delay drops the note, and the volume-column "pan slide right" starts from the volume instead of the pan. The port keeps all of that, so it is sample-exact.
 
 ## 2D/3D art used
 

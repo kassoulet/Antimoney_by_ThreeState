@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>3s-money - assembly notes</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
     div.columns{display: flex; gap: min(4vw, 1.5em);}
@@ -83,6 +86,28 @@ FPU runs in single precision (every add/mul rounds to 24 bits), so the
 port wraps each x87 operation in <code>Math.fround</code>; with that and
 the right loop count (119) slot 3's texture is bit-exact against the
 original routine under Unicorn.</li>
+<li>Music mixer (0x40e270): per channel, the number of output frames
+until the sample end is
+<code>((end:0 - pos:frac) &gt;&gt; 22) + step - 1) / step</code> with a
+64/32 <code>idiv</code> (the <code>+ step - 1</code> is added to the low
+dword only, without carry, a detail the port reproduces); the inner loop
+then has no end test: <code>movsx</code> the two neighbouring bytes,
+<code>(b - a) * (frac &gt;&gt; 16) &gt;&gt; 16</code>, two
+<code>imul</code>s by the premultiplied left/right volumes,
+<code>add</code>/<code>adc</code> the 64-bit position. Ping-pong loops
+reflect the position with one <code>sub</code>/<code>sbb</code> and swap
+the two bounds.</li>
+<li>Period to step (0x40e614): no 768-entry period table: the period +
+0x8000 is split into four nibbles that index four 16-entry tables, and
+the three products are each <code>mul</code> + <code>shrd 15</code>,
+then <code>* 14 / 494</code> and an even mask.</li>
+<li>Instrument synth (0x40d105): written in C with float temporaries but
+the FPU runs at 24-bit precision, so every x87 operation rounds to a
+float; the double constants it loads (0.765367, 1.847759, pi/1024, 1/12)
+are still double operands, so one rounding happens where JS would round
+twice: the port has <code>mul24</code>/<code>div24</code> helpers for
+those, and correctly rounded
+<code>sin</code>/<code>tan</code>/<code>2^x</code>.</li>
 </ul>
 </body>
 </html>

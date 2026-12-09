@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3s-money - how it was ported</title>
+<meta name="description" content="How antimoney (Three State) was unpacked, run under Unicorn as a reference, and rewritten effect by effect as readable JavaScript, with the measured exactness.">
+<link rel="stylesheet" href="site.css">
+</head><body>
+<nav class="site"><span class="brand">3s-money</span><a href="index.html">Player</a><a href="about.html">The demo</a><a class="on" href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a></nav>
+<main class="doc">
+<h1>How it was ported</h1>
+<p class="lead">Each effect and the music were rewritten as readable JavaScript from the disassembly, then compared byte for byte with the original code running in an emulator. The emulator is only a reference: none of the original machine code runs in this page.</p>
+<h2>1. Unpack and run the original as a reference</h2>
+<p>The executable is UPX-packed; its own unpacking stub was run under <a href="https://www.unicorn-engine.org/">Unicorn</a> (an x86 CPU emulator) to get the unpacked image. A Python harness then runs the whole demo with fake Windows, DirectDraw and DirectSound functions on a virtual clock, capturing frames and the sound. Two details mattered: the original's FPU runs in single precision (every float operation rounds to 24 bits), and the emulator answers sin/cos/tan/pow with the host's C library, so the port rounds like that (<code>Math.fround</code> after every operation, and correctly rounded sin/tan/2^x where needed).</p>
+<h2>2. Port effect by effect, compare stage by stage</h2>
+<p>For each effect a small script calls the original routine under Unicorn with chosen inputs (a clock, a seed, a picture) and dumps its output; the JavaScript port is run on the same inputs and the two are diffed. Most effects are <b>bit-exact</b> this way (0 differing bytes); the README of the repository lists, for each one, the command and the number.</p>
+<p>Some things cannot be compared: the text the demo draws with Windows GDI is blank in the emulator, so the port draws it with canvas fonts (shapes are approximate). The timing of the original depends on the machine; the port uses a 40 ms frame grid and the reference run's 0.825 s start of the music.</p>
+<h2>3. One random generator</h2>
+<p>The demo calls the C library's <code>rand()</code> from the music synthesiser, from seven effect inits and from five effects every frame. The port uses one generator and draws from it in the original's order: after the inits its state and every table built from it equal the original's memory, and 604 of 606 frames of the opening (grain included) are byte-exact against the emulator's run.</p>
+<h2>4. The music</h2>
+<p>The instrument synthesiser that runs at start-up is ported with its single-precision float arithmetic: the 2.2 MB sample bank it builds is identical to the original's (0 of 2222222 bytes differ). The tracker player and mixer are integer code and were ported with all their quirks: over 185 s the port's output equals the original player's under Unicorn on all 16317000 samples. The page renders the whole song into an audio buffer when it loads (about a second).</p>
+<h2>What is not exact</h2>
+<ul>
+<li>Text glyphs (GDI fonts replaced by canvas fonts).</li>
+<li>Frame timing: the original draws as fast as the machine allows; the port draws on a 40 ms grid, so the per-frame random draws differ from any particular real run outside the opening.</li>
+<li>The video/audio offset (800 ms) and the music's lead-in are taken from the reference run, not derived.</li>
+</ul>
+<p>The full table, with commands and numbers, is in the README of the source repository.</p>
+</main></body></html>
