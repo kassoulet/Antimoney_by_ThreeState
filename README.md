@@ -1,6 +1,6 @@
 # 3s-money (Three State, "antimoney", 64k) - web port, work in progress
 
-`cd web && python3 -m http.server` then open the page: 512x384 canvas shown at 4:3, play/pause and seek bar (seek = set the audio clock; the video is a function of it).
+`cd web && python3 -m http.server` then open the page: 512x384 canvas shown at 4:3, play/pause and seek bar (seek = set the audio clock; the video is a function of it). The size selector shows it at 512x384, in a 1024x512 box (the 4:3 picture fills the height, black bars on the sides) or fullscreen; the picture keeps its 4:3 aspect ratio in every mode.
 
 ## Status (honest)
 | Part | State |

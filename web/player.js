@@ -69,4 +69,15 @@ function draw() {
 }
 pp.onclick = () => { if (au.paused && au.currentTime >= SONG_S) au.currentTime = 0; au.paused ? au.play() : au.pause(); pp.textContent = au.paused ? 'play' : 'pause'; };
 sk.oninput = () => { au.currentTime = sk.value / 10; };
+// Size modes. The picture is always 512x384 and always shown at 4:3: the 1024x512 box is 2:1, so the picture fills its height and gets black bars on the sides.
+const player = document.getElementById('player'), size = document.getElementById('size');
+let wide = false;
+function applyMode() { player.classList.toggle('wide', wide); size.value = document.fullscreenElement ? 'full' : wide ? 'wide' : 'native'; }
+size.onchange = () => {
+  const m = size.value;
+  if (m === 'full') player.requestFullscreen ? player.requestFullscreen().then(applyMode, applyMode) : applyMode();
+  else { wide = m === 'wide'; document.fullscreenElement ? document.exitFullscreen() : applyMode(); }
+};
+document.addEventListener('fullscreenchange', applyMode);
+applyMode();
 draw();

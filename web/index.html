@@ -1,8 +1,17 @@
 <!doctype html><meta charset="utf-8"><title>3s-money (web port, WIP)</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>:root{color-scheme:dark}body{margin:0;background:#111;color:#ddd;font:14px system-ui;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px}
-canvas{width:min(100%,640px);aspect-ratio:4/3;background:#000;image-rendering:pixelated}#c{display:flex;gap:8px;width:min(100%,640px);align-items:center}#seek{flex:1}</style>
-<canvas id="cv" width="512" height="384"></canvas>
-<div id="c"><button id="pp">play</button><input id="seek" type="range" min="0" max="1785" value="0"><span id="tm">0.0</span></div>
+#player{display:flex;flex-direction:column;gap:8px;width:min(100%,640px)}
+#stage{background:#000;width:100%;aspect-ratio:4/3;display:grid;place-items:center;overflow:hidden}
+canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;image-rendering:pixelated}
+#c{display:flex;gap:8px;align-items:center}#seek{flex:1}
+#player.wide{width:min(100%,1024px)}
+#player.wide:not(:fullscreen) #stage{aspect-ratio:2/1}
+#player.wide:not(:fullscreen) canvas{width:auto;height:100%;max-width:100%}
+#player:fullscreen{width:100vw;height:100vh;padding:0;background:#000;align-items:center;justify-content:center}
+#player:fullscreen #stage,#player:fullscreen #c{width:min(100%,calc((100vh - 50px) * 4 / 3))}
+</style>
+<div id="player"><div id="stage"><canvas id="cv" width="512" height="384"></canvas></div>
+<div id="c"><button id="pp">play</button><input id="seek" type="range" min="0" max="1785" value="0"><span id="tm">0.0</span><select id="size" aria-label="size" title="size"><option value="native">512x384</option><option value="wide">1024x512</option><option value="full">fullscreen</option></select></div></div>
 <p>Work in progress: every effect is a readable JS port (most of them bit-exact against the original under an emulator, text drawn with canvas fonts instead of Windows GDI); the music is the original sample synthesiser and tracker player ported to JS, sample for sample. Status and measurements in the README.</p>
 <p><a style="color:#ff8fb0" href="about.html">The demo</a> &middot; <a style="color:#ff8fb0" href="porting.html">How it was ported</a> &middot; <a style="color:#ff8fb0" href="writeups/WRITEUP-effects.html">Effects write-up</a> &middot; <a style="color:#ff8fb0" href="writeups/WRITEUP-asm.html">Asm write-up</a></p>
 <script type="module" src="player.js"></script>
