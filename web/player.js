@@ -1,4 +1,4 @@
-import { render, setRows, setMask, setStrips, setSlot11, setMask16, setStrips23, setOverlay14, setText3 } from './fx/compose.js';
+import { render, setRows, setMask, setStrips, setSlot11, setMask16, setStrips23, setOverlay14, setText3, setGrainText } from './fx/compose.js';
 import { build as buildImages13 } from './fx/fx13.js';
 import { loadExeData, bytes } from './fx/exedata.js';
 import { loadMeshes, MESH_STREAM } from './fx/slot11.js';
@@ -30,11 +30,15 @@ setStrips23(['This is me underneath a pile of naked, heaving, sweaty women -- th
 setText3([['i am not feeling so coca cola today', 512], ['work consume sleep '.repeat(4), 0]].map(([w, x]) => { const c = document.createElement('canvas'); c.width = 3584; c.height = 200; const t = c.getContext('2d'); t.fillStyle = '#fff'; t.font = '164px Impact, sans-serif'; t.textBaseline = 'alphabetic'; t.fillText(w, x, 165);
   const d = t.getImageData(0, 0, 3584, 200).data; return Uint8Array.from({ length: 3584 * 200 }, (_, i) => (d[4 * i + 3] & 1) * 0x65); }));
 pp.disabled = true; pp.textContent = 'loading...';
-const grain = () => Math.random() * 32 | 0;   // slot 24 (rand() in the original: not reproducible)
+// slot 24 grain texture text: "3state" and "antimoney" 600 times each, Courier height 10 (cell height; weight 100, antialiased), centred at the
+// rand() points of the init chain (compose.js); only bit 0 of the coverage is kept. GDI in the original: canvas approximation of the glyphs.
+setGrainText(P => { const c = document.createElement('canvas'); c.width = 512; c.height = 768; const t = c.getContext('2d'); t.fillStyle = '#fff'; t.font = '9px "Courier New", Courier, monospace'; t.textAlign = 'center'; t.textBaseline = 'top';
+  for (const { word, x, y } of P) t.fillText(word, x, y);
+  const d = t.getImageData(0, 0, 512, 768).data; return Uint8Array.from({ length: 512 * 768 }, (_, i) => d[4 * i + 3]); });
 function axAt(ms) { let lo = 0, hi = R.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R[m] <= ms) lo = m; else hi = m - 1; } return ((lo >> 6) << 8) | (lo & 63); }
 function draw() {
-  const a = au.currentTime * 1000, ms = Math.floor(a / 40) * 40 + 800;   // video clock = audio + 800 ms on the 40 ms (25 fps) grid; the exact offset is machine dependent in the original
-  const v = render(axAt(a), ms, idx, grain);
+  const a = Math.floor(au.currentTime * 1000 / 40) * 40, ms = a + 800;   // frame n: audio clock 40 n, video clock = audio + 800 ms (the exact offset is machine dependent in the original)
+  const v = render(axAt(a), ms, idx, true);
   for (let i = 0; i < idx.length; i++) px[i] = idx[i] < v ? 0xffffffff : 0xff000000;
   g.putImageData(img, 0, 0); tm.textContent = au.currentTime.toFixed(1); if (document.activeElement !== sk) sk.value = au.currentTime * 10;
   requestAnimationFrame(draw);

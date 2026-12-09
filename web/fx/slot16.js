@@ -8,9 +8,10 @@ const ROW0 = [0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 
 function add12(d, o, row) {   // three dword adds: carries run inside each aligned group of 4 bytes
   for (let g = 0; g < 3; g++) { let c = 0; for (let k = 0; k < 4; k++) { const v = d[o + 4 * g + k] + row[4 * g + k] + c; d[o + 4 * g + k] = v & 255; c = v >> 8; } }
 }
+export const seedIndex = dt => Math.trunc(f(dt * f(0.013333333333333334))) & 63;
 // mask: 128*32 bytes (nonzero = text), seeds: the 64 values of 0x427278; dt = now - t0 (ms)
 export function frame(buf, dt, mask, seeds, R = rng()) {
-  const d = buf.d; R.seed(seeds[Math.trunc(f(dt * f(0.013333333333333334))) & 63]);
+  const d = buf.d; R.seed(seeds[seedIndex(dt)]);
   const m = Math.trunc(f(f(Math.sin(f(dt * f(0.001))) * 4.4) + 6)), h = m >> 1;
   for (let y = 0; y < 32; y++) for (let x = 0; x < 128; x++) {
     const cx = R.rand() % m - h + x, cy = R.rand() % m - h + y;
