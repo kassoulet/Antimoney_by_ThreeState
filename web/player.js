@@ -70,14 +70,45 @@ function draw() {
 pp.onclick = () => { if (au.paused && au.currentTime >= SONG_S) au.currentTime = 0; au.paused ? au.play() : au.pause(); pp.textContent = au.paused ? 'play' : 'pause'; };
 sk.oninput = () => { au.currentTime = sk.value / 10; };
 // Size modes. The picture is always 512x384 and always shown at 4:3: the 1024x512 box is 2:1, so the picture fills its height and gets black bars on the sides.
+// Fullscreen uses the Fullscreen API; when the browser refuses it (an embedded frame without allowfullscreen, or a headless window that is never
+// focused) the player keeps the same layout by filling the viewport (class "fill", Escape leaves it).
 const player = document.getElementById('player'), size = document.getElementById('size');
-let wide = false;
-function applyMode() { player.classList.toggle('wide', wide); size.value = document.fullscreenElement ? 'full' : wide ? 'wide' : 'native'; }
+let wide = false, fill = false;
+const realFull = () => !!document.fullscreenElement;
+// in the 2:1 box the picture is sized here (CSS cannot take 100% of a height it also derives from an aspect ratio): it keeps 4:3 and is
+// letterboxed, so a window narrower than 1024 gets a smaller picture instead of a cropped one
+function fitPicture() {
+  const st = document.getElementById('stage'), cv = document.getElementById('cv');
+  if (!player.classList.contains('wide') || realFull() || fill) { cv.style.width = cv.style.height = ''; return; }
+  let w = Math.round(st.clientHeight * 4 / 3);
+  if (w > st.clientWidth) w = st.clientWidth;
+  cv.style.width = w + 'px'; cv.style.height = Math.round(w * 3 / 4) + 'px';
+}
+function applyMode() {
+  const full = realFull() || fill;
+  player.classList.toggle('wide', wide && !full);
+  player.classList.toggle('fill', fill && !realFull());
+  document.body.classList.toggle('filling', fill && !realFull());
+  fitPicture();
+  size.value = full ? 'full' : wide ? 'wide' : 'native';
+}
+async function enterFull() {
+  try { if (!player.requestFullscreen || realFull()) throw 0; await player.requestFullscreen(); }
+  catch { fill = true; }
+  applyMode();
+}
+function leaveFull() {
+  fill = false;
+  if (realFull()) document.exitFullscreen().catch(() => {}); // fullscreenchange calls applyMode
+  else applyMode();
+}
 size.onchange = () => {
   const m = size.value;
-  if (m === 'full') player.requestFullscreen ? player.requestFullscreen().then(applyMode, applyMode) : applyMode();
-  else { wide = m === 'wide'; document.fullscreenElement ? document.exitFullscreen() : applyMode(); }
+  if (m === 'full') enterFull();
+  else { const wasFull = realFull() || fill; wide = m === 'wide'; wasFull ? leaveFull() : applyMode(); }
 };
 document.addEventListener('fullscreenchange', applyMode);
+addEventListener('resize', fitPicture);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && fill) leaveFull(); });
 applyMode();
 draw();

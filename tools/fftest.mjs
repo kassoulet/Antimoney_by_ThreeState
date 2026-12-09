@@ -1,7 +1,8 @@
 // Browser test, headless snap Firefox over WebDriver BiDi (no Chrome on this machine; replaces the CDP tools/uitest.mjs). Exit code 1 on failure.
 // node tools/fftest.mjs [screenshot-dir]
 // Serves web/ itself. Checks: the linked pages load (no broken local links/images); the player gets ready; the synthesised song in the page is
-// the same as node's (hash of all s16 samples, row table); the canvas is 512x384 shown at 4:3; play advances the clock, pause holds it and the
+// the same as node's (hash of all s16 samples, row table); the canvas is 512x384 shown at 4:3; the size selector: 512x384, the 1024x512 box
+// (the picture inside keeps 4:3, black bars at the sides) and fullscreen enter/exit; play advances the clock, pause holds it and the
 // picture; seek; the canvas text masks are built and change the picture where the script uses them (slots 3, 14, 16, 23); no console errors.
 import { spawn } from 'child_process'; import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http'; import { fileURLToPath } from 'url';
 import { setExeData } from '../web/fx/exedata.js'; import { renderSong, songHash } from '../web/audio/music.js'; import { Rand } from '../web/fx/rand.js';
@@ -16,7 +17,9 @@ const S = renderSong(new Rand(1).rand, 179.5), nodeHash = songHash(S.left, S.rig
 
 const port = 9900 + Math.floor(Math.random() * 90), snapDir = path.join(os.homedir(), 'snap/firefox/common');   // snap Firefox cannot see the host /tmp
 const prof = fs.mkdtempSync(path.join(fs.existsSync(snapDir) ? snapDir : os.tmpdir(), 'ffprof-'));
-fs.writeFileSync(path.join(prof, 'user.js'), 'user_pref("media.autoplay.default", 0);\nuser_pref("media.autoplay.blocking_policy", 0);\nuser_pref("browser.shell.checkDefaultBrowser", false);\n');
+// no sound card on the test machine: the cubeb mock context lets the AudioContext clock run. Headless Firefox never focuses its window, so its
+// Fullscreen API always refuses the request and the player's viewport fill is what the fullscreen checks see.
+fs.writeFileSync(path.join(prof, 'user.js'), 'user_pref("media.autoplay.default", 0);\nuser_pref("media.autoplay.blocking_policy", 0);\nuser_pref("browser.shell.checkDefaultBrowser", false);\nuser_pref("full-screen-api.allow-trusted-requests-only", false);\nuser_pref("full-screen-api.transition-duration.enter", "0 0");\nuser_pref("full-screen-api.transition-duration.leave", "0 0");\nuser_pref("focusmanager.testmode", true);\nuser_pref("media.cubeb.force_mock_context", true);\n');
 const ff = spawn('firefox', ['--headless', '--no-remote', '--profile', prof, `--remote-debugging-port=${port}`, '--width=1100', '--height=900'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const quit = code => { try { ws?.close(); } catch {} ff.kill(); srv.close(); fs.rmSync(prof, { recursive: true, force: true }); process.exit(code); };
@@ -48,6 +51,36 @@ try {
   const box = await ev('(()=>{const r=document.getElementById("cv").getBoundingClientRect();return r.width/r.height})()');
   check(Math.abs(box - 4 / 3) < 0.01, 'canvas displayed 4:3: ' + box.toFixed(3));
   check(await ev('document.getElementById("cv").width === 512 && document.getElementById("cv").height === 384'), 'canvas buffer 512x384');
+  // size selector: 512x384, the 1024x512 box (the 4:3 picture inside it), fullscreen enter and exit
+  const rect = async s => JSON.parse(await ev(`(()=>{const r=document.querySelector("${s}").getBoundingClientRect();return JSON.stringify([r.width,r.height,r.width/r.height])})()`));
+  const pick = async v => { await ev(`(()=>{const e=document.getElementById("size");e.value="${v}";e.dispatchEvent(new Event("change"));})()`); await sleep(400); };
+  const sel = () => ev('document.getElementById("size").value');
+  const four3 = r => Math.abs(r[2] - 4 / 3) < 0.01;
+  const pad = await ev('document.documentElement.clientWidth');   // body padding 16 px a side
+  await pick('native');
+  let cv = await rect('#cv'), st = await rect('#stage');
+  check(four3(cv) && cv[0] <= 640.5 && Math.abs(st[0] - cv[0]) < 1, `512x384 mode: canvas ${cv[0].toFixed(0)}x${cv[1].toFixed(0)} shown 4:3 (${cv[2].toFixed(3)}), box ${st[0].toFixed(0)}x${st[1].toFixed(0)}`);
+  await pick('wide');
+  cv = await rect('#cv'); st = await rect('#stage');
+  const expW = Math.min(1024, pad - 32);
+  check(Math.abs(st[0] - expW) < 2 && Math.abs(st[1] - expW / 2) < 2 && Math.abs(st[2] - 2) < 0.01, `1024x512 mode: box ${st[0].toFixed(0)}x${st[1].toFixed(0)} (2:1), expected ${expW.toFixed(0)}x${(expW / 2).toFixed(0)}`);
+  check(four3(cv) && Math.abs(cv[1] - st[1]) < 2 && cv[0] < st[0] - 4, `1024x512 mode: picture ${cv[0].toFixed(0)}x${cv[1].toFixed(0)} keeps 4:3 (${cv[2].toFixed(3)}), fills the height, black bars at the sides`);
+  // narrow window: the 1024x512 box is already as wide as the page, the picture must shrink inside it, not get cropped
+  await send('browsingContext.setViewport', { context: ctx, viewport: { width: 500, height: 800 } }); await sleep(500);
+  cv = await rect('#cv'); st = await rect('#stage');
+  check(Math.abs(st[2] - 2) < 0.02 && four3(cv) && cv[0] <= st[0] + 1 && cv[1] <= st[1] + 1, `1024x512 mode in a 500 px window: box ${st[0].toFixed(0)}x${st[1].toFixed(0)}, picture ${cv[0].toFixed(0)}x${cv[1].toFixed(0)} fits inside at 4:3`);
+  await send('browsingContext.setViewport', { context: ctx, viewport: null }); await sleep(500);
+  // headless Firefox never focuses its window, so its Fullscreen API refuses the request; the page then fills the viewport instead
+  await pick('full'); await sleep(500);
+  const fs = JSON.parse(await ev(`JSON.stringify({el:document.fullscreenElement&&document.fullscreenElement.id,sel:document.getElementById("size").value,fill:document.getElementById("player").classList.contains("fill"),vw:innerWidth,vh:innerHeight,pr:(()=>{const r=document.getElementById("player").getBoundingClientRect();return [r.width,r.height]})()})`));
+  cv = await rect('#cv');
+  check(fs.sel === 'full' && (fs.el === 'player' || fs.fill), `fullscreen enters (${fs.el === 'player' ? 'the Fullscreen API' : 'the viewport fill fallback'}), selector shows "${fs.sel}"`);
+  check(Math.abs(fs.pr[0] - fs.vw) < 2 && Math.abs(fs.pr[1] - fs.vh) < 2 && four3(cv) && cv[0] <= fs.vw + 1 && cv[1] <= fs.vh + 1, `fullscreen: player covers ${fs.pr[0].toFixed(0)}x${fs.pr[1].toFixed(0)} of ${fs.vw}x${fs.vh}, picture ${cv[0].toFixed(0)}x${cv[1].toFixed(0)} keeps 4:3 (${cv[2].toFixed(3)})`);
+  await pick('wide'); await sleep(500);
+  const ex = JSON.parse(await ev('JSON.stringify({el:!!document.fullscreenElement,fill:document.getElementById("player").classList.contains("fill"),sel:document.getElementById("size").value,wide:document.getElementById("player").classList.contains("wide")})'));
+  st = await rect('#stage');
+  check(!ex.el && !ex.fill && ex.sel === 'wide' && ex.wide && Math.abs(st[2] - 2) < 0.01, `fullscreen exit: back to the 1024x512 box (selector "${ex.sel}", box ${st[0].toFixed(0)}x${st[1].toFixed(0)})`);
+  await pick('native');
   const cur = () => ev('window.clock.currentTime');
   const frame = () => ev('(()=>{const c=document.getElementById("cv"),d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let h=0;for(let i=0;i<d.length;i+=4)h=Math.imul(h^d[i],16777619);return h>>>0;})()');
   const seek = async s => { await ev(`(()=>{const e=document.getElementById("seek");e.value=${s * 10};e.dispatchEvent(new Event("input"));})()`); await sleep(400); };
