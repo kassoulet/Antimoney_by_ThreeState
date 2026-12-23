@@ -291,8 +291,8 @@ if os.environ.get('H7EVAL'):
         nF=sum(1 for e in EV if e[0]=='F') if False else NF[0];NF[0]+=1
         EV.append(('F',R(UC_X86_REG_EBX),len(FB['frames'])))
         if nF in SNAPS:
-            import zlib;open('/tmp/claude-1000/snap%d.z'%nF,'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1))
-            json.dump({'heap_end':heap[0],'ebp':rd(0x42a3f8),'esp':R(UC_X86_REG_ESP),'regs':[R(r) for r in (UC_X86_REG_EAX,UC_X86_REG_EBX,UC_X86_REG_ECX,UC_X86_REG_EDX,UC_X86_REG_ESI,UC_X86_REG_EDI,UC_X86_REG_EBP)]},open('/tmp/claude-1000/snap%d.json'%nF,'w'));print('snapshot at F',nF,'heap',hex(heap[0]),flush=True)
+            import zlib;open(os.path.expanduser('~/tmp/claude/claude-1000/snap%d.z')%nF,'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1))
+            json.dump({'heap_end':heap[0],'ebp':rd(0x42a3f8),'esp':R(UC_X86_REG_ESP),'regs':[R(r) for r in (UC_X86_REG_EAX,UC_X86_REG_EBX,UC_X86_REG_ECX,UC_X86_REG_EDX,UC_X86_REG_ESI,UC_X86_REG_EDI,UC_X86_REG_EBP)]},open(os.path.expanduser('~/tmp/claude/claude-1000/snap%d.json')%nF,'w'));print('snapshot at F',nF,'heap',hex(heap[0]),flush=True)
         if len(FB['frames'])>=MAXFR:uc.emu_stop()
     def e1(uc,a,sz,_):
         esi=R(UC_X86_REG_ESI);EV.append(('C',esi,rd(esi+0x10),R(UC_X86_REG_EDX)))
@@ -305,13 +305,13 @@ if os.environ.get('H7EVAL'):
         k=NF[0]-1
         hh=rd(esi+0x30)
         if (hh,k) in HS and (hh,k) not in HDONE:
-            HDONE.add((hh,k));import zlib;open('/tmp/claude-1000/hs%x_%d.z'%(hh,k),'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1));print('hsnap',hex(hh),k,flush=True)
+            HDONE.add((hh,k));import zlib;open(os.path.expanduser('~/tmp/claude/claude-1000/hs%x_%d.z')%(hh,k),'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1));print('hsnap',hex(hh),k,flush=True)
         if rd(esi+0x30)==0x408d8c and k in BS and k not in BDONE:
-            BDONE.add(k);import zlib;open('/tmp/claude-1000/bsnap%d.z'%k,'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1));print('bsnap',k,flush=True)
+            BDONE.add(k);import zlib;open(os.path.expanduser('~/tmp/claude/claude-1000/bsnap%d.z')%k,'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1));print('bsnap',k,flush=True)
         if rd(esi+0x30)==0x409cda and k in TS and k not in TDONE:
-            TDONE.add(k);import zlib;open('/tmp/claude-1000/tsnap%d.z'%k,'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1));print('tsnap',k,flush=True)
+            TDONE.add(k);import zlib;open(os.path.expanduser('~/tmp/claude/claude-1000/tsnap%d.z')%k,'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1));print('tsnap',k,flush=True)
         if k in PS and k not in PDONE:
-            PDONE.add(k);import zlib;open('/tmp/claude-1000/psnap%d.z'%k,'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1));print('psnap',k,flush=True)
+            PDONE.add(k);import zlib;open(os.path.expanduser('~/tmp/claude/claude-1000/psnap%d.z')%k,'wb').write(zlib.compress(bytes(mu.mem_read(BASE,len(img)))+bytes(mu.mem_read(0x20000000,heap[0]-0x20000000)),1));print('psnap',k,flush=True)
     def e3(uc,a,sz,_):
         esi=R(UC_X86_REG_ESI);EV.append(('3',esi,rd(esi+0xbc)))
     mu.hook_add(UC_HOOK_CODE,e2,begin=0x40b247,end=0x40b247)
@@ -435,7 +435,7 @@ if os.environ.get('H7GLYPH'):
         img=np.zeros((rows*(H+2),cols*(W+2)),np.uint8)
         for k,a in enumerate(sheet):
             y,x=(k//cols)*(H+2),(k%cols)*(W+2);img[y:y+a.shape[0],x:x+a.shape[1]]=np.minimum(255,a.astype(int)*2)
-        Image.fromarray(img).resize((img.shape[1]*3,img.shape[0]*3),Image.NEAREST).save('/tmp/claude-1000/h7/glyphs.png');print(img.shape)
+        Image.fromarray(img).resize((img.shape[1]*3,img.shape[0]*3),Image.NEAREST).save(os.path.expanduser('~/tmp/claude/claude-1000/h7/glyphs.png'));print(img.shape)
 
 if os.environ.get('H7FONT'):
     print(len(FEV));print(FEV[:60])
@@ -468,7 +468,7 @@ if os.environ.get('H7TEX'):
     pickle.dump((TEXL,TEXB),open('tex_capture.pkl','wb'));print('tex ops',len(TEXL),'blobs',len(TEXB))
 
 if os.environ.get('H7EVAL'):
-    import pickle;pickle.dump(EV,open(os.environ.get('H7OUT','/tmp/claude-1000')+'/ev.pkl','wb'));print('ev',len(EV));pickle.dump([(t,f) for t,f in FB['frames']],open(os.environ.get('H7OUT','/tmp/claude-1000')+'/frames.pkl','wb'))
+    import pickle;pickle.dump(EV,open(os.environ.get('H7OUT',os.path.expanduser('~/tmp/claude/claude-1000'))+'/ev.pkl','wb'));print('ev',len(EV));pickle.dump([(t,f) for t,f in FB['frames']],open(os.environ.get('H7OUT',os.path.expanduser('~/tmp/claude/claude-1000'))+'/frames.pkl','wb'))
 
 if os.environ.get('H7COV'):
     pickle.dump(COV,open(os.environ['H7COV'],'wb'));print('cov blocks',len(COV))
