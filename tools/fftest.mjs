@@ -11,7 +11,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../web'), 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bin': 'application/octet-stream' };
 const srv = http.createServer((q, r) => { let p = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (p.endsWith('/')) p += 'index.html'; fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(d); }); }).listen(0);
 await new Promise(ok => srv.on('listening', ok));
-const base = `http://127.0.0.1:${srv.address().port}/`;
+const base = process.env.BASE || `http://127.0.0.1:${srv.address().port}/`;   // BASE=https://.../ tests the published site
 // node's reference for the song
 { const b = fs.readFileSync(path.join(root, 'assets/exedata.bin')); setExeData(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
 const S = renderSong(new Rand(1).rand, 179.5), nodeHash = songHash(S.left, S.right);
