@@ -1,4 +1,4 @@
-import { render, setRows, setMask, setStrips, setSlot11, setMask16, setStrips23, setOverlay14, setText3, setGrainText } from './fx/compose.js';
+import { render, tick, positionAt, RATE as FPS, setRows, setMask, setStrips, setSlot11, setMask16, setStrips23, setOverlay14, setText3, setGrainText } from './fx/compose.js';
 import { build as buildImages13 } from './fx/fx13.js';
 import { loadExeData, bytes } from './fx/exedata.js';
 import { loadMeshes, MESH_STREAM } from './fx/slot11.js';
@@ -6,9 +6,9 @@ import { renderSong, songHash, RATE } from './audio/music.js';
 import { Rand } from './fx/rand.js';
 const cv = document.getElementById('cv'), g = cv.getContext('2d'), pp = document.getElementById('pp'), sk = document.getElementById('seek'), tm = document.getElementById('tm');
 const img = g.createImageData(512, 384), px = new Uint32Array(img.data.buffer), idx = new Uint8Array(512 * 384);
-let R = [0]; // first-pass time (ms) of each order*64+row, on the audio clock
 // Audio: the ported synth renders the whole pass (sample bank precalc + MXM player, web/audio/) into one AudioBuffer at load; the clock is the
 // buffer position (seek = restart the buffer at an offset). The song's own row table drives the scene script.
+let shown = -1;   // number of the picture on the canvas
 const SONG_S = 179.5, actx = new AudioContext({ sampleRate: RATE });
 let song = null, src = null, t0 = 0, pausedAt = 0;
 const au = window.clock = {
@@ -22,12 +22,13 @@ function start() {
   t0 = actx.currentTime - pausedAt; src.start(0, pausedAt);
   const me = src; src.onended = () => { if (src === me) { pausedAt = SONG_S; src = null; pp.textContent = 'play'; } };
 }
-function stop() { if (!src) return; pausedAt = au.currentTime; const s = src; src = null; s.stop(); }
+// a pause leaves the clock in the middle of the picture on screen, so the pause itself and a later jump to that time show the same picture
+function stop() { if (!src) return; pausedAt = au.currentTime; if (shown >= 0 && Math.abs(pausedAt * FPS - shown) < 3) pausedAt = Math.min(SONG_S, (shown + 0.5) / FPS); const s = src; src = null; s.stop(); }
 loadExeData('assets/exedata.bin').then(() => new Promise(ok => setTimeout(ok, 0))).then(() => {
   buildImages13(); setSlot11(loadMeshes(bytes(...MESH_STREAM)));
   const S = renderSong(new Rand(1).rand, SONG_S);   // the precalc draws the first 187408 rand() values (compose.js PRECALC_RAND)
   song = actx.createBuffer(2, S.left.length, RATE); song.copyToChannel(S.left, 0); song.copyToChannel(S.right, 1);
-  R = S.rows; setRows(R); window.songInfo = { rows: R, lead: S.lead, frames: S.left.length, hash: songHash(S.left, S.right) };   // for tools/fftest.mjs
+  setRows(S.rows); shown = -1; window.songInfo = { rows: S.rows, lead: S.lead, frames: S.left.length, hash: songHash(S.left, S.right) };   // for tools/fftest.mjs
   window.demoReady = true; pp.disabled = false; pp.textContent = 'play';
 });
 // slot 4 mask: the original draws "3" (Arial, 255 px, bold; GDI via 0x40bd9a) into a 256x256 buffer and keeps pixels > 0x20; approximated with canvas text
@@ -59,12 +60,27 @@ pp.disabled = true; pp.textContent = 'loading...';
 setGrainText(P => { const c = document.createElement('canvas'); c.width = 512; c.height = 768; const t = c.getContext('2d'); t.fillStyle = '#fff'; t.font = '9px "Courier New", Courier, monospace'; t.textAlign = 'center'; t.textBaseline = 'top';
   for (const { word, x, y } of P) t.fillText(word, x, y);
   const d = t.getImageData(0, 0, 512, 768).data; return Uint8Array.from({ length: 512 * 768 }, (_, i) => d[4 * i + 3]); });
-function axAt(ms) { let lo = 0, hi = R.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R[m] <= ms) lo = m; else hi = m - 1; } return ((lo >> 6) << 8) | (lo & 63); }
+// The picture clock: FPS (60) pictures per second. The original has no limiter and never waits for the vertical blank, so the monitor's refresh is the
+// most it can show; the EXE does not say which one (SetDisplayMode without a rate), 60 Hz is our choice. Picture n is a function of n only.
+// While playing, the AudioContext time moves in steps (one per audio block), so it is smoothed with the page's clock: the picture time runs on
+// performance.now() and is pulled gently towards the audio time (at once when they are more than 60 ms apart). Paused: the audio position itself.
+let vt = 0, last = 0;
+function pictureTime(now) {
+  const a = au.currentTime, dt = (now - last) / 1000; last = now;
+  if (au.paused) return vt = a;
+  const err = a - (vt + dt);
+  return vt = Math.abs(err) > 0.06 ? a : Math.max(vt, Math.min(SONG_S, vt + dt + err * 0.05));
+}
 function draw() {
-  const a = Math.floor(au.currentTime * 1000 / 40) * 40, ms = a + 800;   // frame n: audio clock 40 n, video clock = audio + 800 ms (the exact offset is machine dependent in the original)
-  const v = render(axAt(a), ms, idx, true);
-  for (let i = 0; i < idx.length; i++) px[i] = idx[i] < v ? 0xffffffff : 0xff000000;
-  g.putImageData(img, 0, 0); tm.textContent = au.currentTime.toFixed(1); if (document.activeElement !== sk) sk.value = au.currentTime * 10;
+  // the next picture is taken when it is due within 0.4 pictures either way, so a 60 Hz screen gets one new picture per refresh although the clocks drift
+  const x = pictureTime(performance.now()) * FPS, ahead = x - (shown + 1);
+  const n = au.paused || shown < 0 || Math.abs(ahead) > 1.4 ? Math.floor(x + 1e-6) : ahead > -0.4 ? shown + 1 : shown;
+  if (n !== shown) {
+    shown = n; const ms = tick(n), v = render(positionAt(ms), ms, idx, true);   // video clock = audio + 800 ms (the exact offset is machine dependent in the original)
+    for (let i = 0; i < idx.length; i++) px[i] = idx[i] < v ? 0xffffffff : 0xff000000;
+    g.putImageData(img, 0, 0); window.shownPicture = n;
+  }
+  tm.textContent = au.currentTime.toFixed(1); if (document.activeElement !== sk) sk.value = au.currentTime * 10;
   requestAnimationFrame(draw);
 }
 pp.onclick = () => { if (au.paused && au.currentTime >= SONG_S) au.currentTime = 0; au.paused ? au.play() : au.pause(); pp.textContent = au.paused ? 'play' : 'pause'; };

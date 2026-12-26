@@ -3,9 +3,10 @@
 // Serves web/ itself. Checks: the linked pages load (no broken local links/images); the player gets ready; the synthesised song in the page is
 // the same as node's (hash of all s16 samples, row table); the canvas is 512x384 shown at 4:3; the size selector: 512x384, the 1024x512 box
 // (the picture inside keeps 4:3, black bars at the sides) and fullscreen enter/exit; play advances the clock, pause holds it and the
-// picture; seek; the canvas text masks are built and change the picture where the script uses them (slots 3, 14, 16, 23); no console errors.
+// picture; seek; pictures per second in every scene, and the pictures seen while playing = those after a jump; the canvas text masks are built and change the picture where the script uses them (slots 3, 14, 16, 23); no console errors.
 import { spawn } from 'child_process'; import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http'; import { fileURLToPath } from 'url';
 import { setExeData } from '../web/fx/exedata.js'; import { renderSong, songHash } from '../web/audio/music.js'; import { Rand } from '../web/fx/rand.js';
+const SCENES = [['slots 3+16', 5], ['slot 14', 18], ['slots 5+22', 30], ['slot 4', 44], ['slot 12', 58], ['slot 12 late', 71], ['slots 11+13', 80], ['slot 3', 95], ['slots 17+22+23', 108], ['slots 3+22+23', 120], ['slots 10+23', 134], ['slot 15', 146], ['slot 18', 158], ['slot 18 late', 172]];
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../web'), shots = process.argv[2];
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bin': 'application/octet-stream' };
 const srv = http.createServer((q, r) => { let p = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (p.endsWith('/')) p += 'index.html'; fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(d); }); }).listen(0);
@@ -104,6 +105,28 @@ try {
   check(q2 > q + 1 && q2 < q + 3, `play from the seek: ${q.toFixed(2)} -> ${q2.toFixed(2)}`);
   await seek(40); await sleep(1000); const q3 = await cur(); check(q3 > 40.5 && q3 < 42, `seek while playing (to 40 s): clock ${q3.toFixed(2)} 1 s later`);
   await ev('document.getElementById("pp").click()');
+  // 3. picture rate and playing = pausing = seeking. For each scene: play 3 s, count the pictures drawn (window.shownPicture = its number) and keep the
+  // hash of some of them with their number; later jump (paused, other order, then again on a freshly loaded page) to each number and compare the hash.
+  const HASH = 'const H=()=>{const c=document.getElementById("cv"),d=new Uint32Array(c.getContext("2d").getImageData(0,0,512,384).data.buffer);let h=0;for(let i=0;i<d.length;i++)h=Math.imul(h^d[i],16777619);return h>>>0;};';
+  const fresh = async () => { await nav(base + 'index.html'); for (let i = 0; i < 240 && !(await ev('window.demoReady === true')); i++) await sleep(250); };
+  await fresh();   // the checks above left blank text masks in the page
+  const kept = [];
+  for (const [name, t] of SCENES) {
+    const r = JSON.parse(await ev(`(async()=>{${HASH}const k=window.clock;k.currentTime=${t};k.play();await new Promise(r=>setTimeout(r,700));
+      const S=new Map();let n0=window.shownPicture,p=n0,cnt=0,fr=0,worst=0,l=performance.now();const a=l;while(performance.now()-a<3000){await new Promise(requestAnimationFrame);fr++;const w=performance.now();worst=Math.max(worst,w-l);l=w;if(window.shownPicture!==p){p=window.shownPicture;cnt++;}}
+      const s=(performance.now()-a)/1000;for(let i=0;i<8;i++){await new Promise(requestAnimationFrame);S.set(window.shownPicture,H());}
+      k.pause();const m=await import('./fx/compose.js'),B=new Uint8Array(196608),T=[];for(let n=window.shownPicture-60;n<window.shownPicture;n++){const w=performance.now(),q=m.tick(n);m.render(m.positionAt(q),q,B,true);T.push(performance.now()-w);}
+      return JSON.stringify({ms:T.slice(1).reduce((x,y)=>x+y)/59,mx:Math.max(...T.slice(1)),pps:cnt/s,refresh:fr/s,worst,late:k.currentTime*60-window.shownPicture,S:[...S]});})()`));
+    kept.push(...r.S.map(x => [name, ...x]));
+    check(r.pps > 50, `${name} (${t} s): ${r.pps.toFixed(1)} pictures/s, ${r.refresh.toFixed(1)} refreshes/s, longest gap ${r.worst.toFixed(0)} ms; drawing takes ${r.ms.toFixed(1)} ms on average, ${r.mx.toFixed(0)} at most`);
+  }
+  const jumps = async what => { let bad = []; const L = kept.map((x, i) => [(i * 37) % kept.length, x]).sort((a, b) => a[0] - b[0]);
+    for (const [, [name, n, h]] of L) { const v = await ev(`(async()=>{${HASH}window.clock.currentTime=${(n + 0.5) / 60};for(let i=0;i<200&&window.shownPicture!==${n};i++)await new Promise(requestAnimationFrame);return window.shownPicture===${n}?H():-1;})()`); if (v !== h) bad.push(name + ':' + n); }
+    check(!bad.length, `${what}: ${kept.length - bad.length} of ${kept.length} pictures seen while playing are identical after a jump to them` + (bad.length ? ' (differ: ' + bad.slice(0, 12).join(' ') + ')' : '')); };
+  await jumps('same page, paused');
+  await fresh();
+  await jumps('freshly loaded page');
+  console.log('  load average', os.loadavg().map(x => x.toFixed(1)).join(' '));
   const errs = logs.filter(l => /^error/.test(l));
   check(errs.length === 0, `console errors: ${errs.length}` + (errs.length ? '\n  ' + errs.slice(0, 10).join('\n  ') : ''));
   const warns = logs.filter(l => /^warn/.test(l)); if (warns.length) console.log(`  (${warns.length} console warnings, e.g. ${warns[0].slice(0, 160)})`);

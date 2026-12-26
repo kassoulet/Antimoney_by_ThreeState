@@ -15,5 +15,6 @@ export function build() {
   for (let i = 0; i < IMG.length; i++) IMG[i] = (0xff - IMG[i]) & 0x7f;
   return IMG;
 }
-export function frame(idx, out) { const o = idx * 196608; for (let i = 0; i < 196608; i++) out[i] = Math.min(255, out[i] + IMG[o + i]); }
+// the add loop runs 0x2fc4 times 16 bytes: the last 960 bytes of the screen (row 382 from x = 64, and row 383) are left alone
+export function frame(idx, out) { const o = idx * 196608; for (let i = 0; i < 0x2fc40; i++) out[i] = Math.min(255, out[i] + IMG[o + i]); }
 export const setImages = b => { IMG = b; };

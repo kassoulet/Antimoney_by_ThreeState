@@ -10,7 +10,7 @@ const OFF = C.seeds16.map(sd => { const R = new Rand(sd); R.skip(8192); return R
 const list = process.argv.length > 2 ? process.argv.slice(2).map(Number) : Array.from({ length: 606 }, (_, i) => 20 + i);
 const out = new Uint8Array(512 * 384); let exact = 0, tot = 0; const ks = [];
 for (const n of list) {
-  const g = fs.readFileSync(new URL(`./fbv/fb${n}.bin`, import.meta.url)).subarray(1024), ms = 800 + 40 * (n - 20); frame(ms, out);
+  const g = fs.readFileSync(new URL(`./fbv/fb${n}.bin`, import.meta.url)).subarray(1024), ms = 800 + 40 * (n - 20); frame(ms - 40, out);
   let best = -1, bm = 1e9;
   for (let k = 0; k < 64; k++) { const o = OFF[k]; let m = 0; for (let i = 0; i < out.length && m < bm; i++) if (((g[i] - out[i]) & 255) !== T[o + i]) m++; if (m < bm) { bm = m; best = k; } }
   tot++; if (!bm) exact++; ks.push([n, ms, best, bm]);

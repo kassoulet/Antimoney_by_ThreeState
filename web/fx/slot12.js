@@ -113,13 +113,3 @@ export function model(S) {
   ];
 }
 export const render = (S, buf) => renderScene(model(S), CAM, buf, 0);
-
-// Seekable player entry: slot 12 is a function of the frame count since it was enabled (40 ms grid, seeded rand), replayed from the start when
-// seeking backwards. tOn = clock (ms) of the enabling command, axOf(ms) = tracker position at a clock time.
-let C = null;
-export function at(ms, tOn, axOf, buf, seed = 12345) {
-  const k = Math.max(0, Math.round((ms - tOn) / 40));
-  if (!C || k < C.k) { C = { S: init(makeRand(seed), 840), k: -1 }; C.S.enabled = false; frame(C.S, tOn - 40, 0); C.S.enabled = true; C.k = -1; }
-  while (C.k < k) { C.k++; const now = tOn + 40 * C.k; frame(C.S, now, axOf(now)); }
-  return render(C.S, buf);
-}

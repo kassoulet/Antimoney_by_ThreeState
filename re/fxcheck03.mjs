@@ -3,7 +3,7 @@
 import fs from 'fs'; import { frame } from '../web/fx/fx03.js';
 let bad = 0, tot = 0; const out = new Uint8Array(512 * 384);
 for (const n of [30, 50, 100, 101, 300, 600]) {
-  const g = fs.readFileSync(new URL(`./fbv/fb${n}.bin`, import.meta.url)).subarray(1024); frame(800 + 40 * (n - 20), out); let b = 0;
+  const g = fs.readFileSync(new URL(`./fbv/fb${n}.bin`, import.meta.url)).subarray(1024); frame(760 + 40 * (n - 20), out); let b = 0;
   for (let i = 0; i < out.length; i++) if (((g[i] - out[i]) & 255) > 31) b++;
   console.log(n, 'outside grain range:', b, (100 * b / out.length).toFixed(2) + '%'); bad += b; tot += out.length;
 }

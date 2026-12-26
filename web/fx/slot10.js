@@ -12,16 +12,19 @@ export function sprites() {
     } }
   return T;
 }
-// 0x402510: paddusb of a 16x16 sprite, x 0..0x1f0, y 0..0x180 (rows past the 384-row surface are dropped)
-function blit(d, x, y, k, T) {
+// 0x402510: paddusb of a 16x16 sprite, x 0..0x1f0, y 0..0x180 (rows past the 384-row surface are dropped). Only the lit pixels are added: LIT[k] = [screen offset, value, ...]
+let LIT = null;
+const litPixels = T => Array.from({ length: 64 }, (_, k) => { const L = []; for (let i = 0; i < 256; i++) if (T[k * 256 + i]) L.push((i >> 4) * 512 + (i & 15), T[k * 256 + i]); return Int32Array.from(L); });
+function blit(d, x, y, L) {
   if (x < 0 || y < 0 || x > 0x1f0 || y > 0x180) return;
-  for (let r = 0; r < 16 && y + r < 384; r++) for (let c = 0; c < 16; c++) { const o = (y + r) * 512 + x + c; d[o] = Math.min(255, d[o] + T[k * 256 + r * 16 + c]); }
+  const o = y * 512 + x;
+  for (let i = 0; i < L.length && o + L[i] < 0x30000; i += 2) { const p = o + L[i], v = d[p] + L[i + 1]; d[p] = v > 255 ? 255 : v; }
 }
 // now, t0 in ms (t0 = clock of the first enabled frame ever, 0x402270)
 export function frame(buf, now, t0, T) {
   const a1 = Math.trunc((now & 0xffff) / 20) & 0x3ff;
   const a2 = Math.trunc(f(f(S(f(now * f(0.001))) * 80) + 1024)) & 0x3ff;
-  const M = mul(rotX(a2), rotY(a1));
+  const M = mul(rotX(a2), rotY(a1)); LIT ||= litPixels(T);
   const a = f(f(now - t0) * f(0.0005)), b = f(a * f(1.87));
   for (let t = 0; t < f(1.371); t = f(t + f(0.00015))) {
     const c = f(b + t), u = f(t * 50), w = S(f(f(t * a) * 1.5)), sc = S(c);
@@ -29,6 +32,6 @@ export function frame(buf, now, t0, T) {
     const p = apply(M, v);
     let k = 10 - Math.trunc(f(f(p[2] + 1) * -32)); k = k < 0 ? 1 : k > 0x3f ? 0x3f : k;
     const px = f(p[0] * 75), py = f(p[1] * 75), pz = f(f(p[2] * 50) - 120);
-    if (pz < 0 && pz > -512) blit(buf.d, Math.trunc(f(f(f(px * 256) / pz) + 256)), Math.trunc(f(f(f(py * 256) / pz) + 192)), k, T);
+    if (pz < 0 && pz > -512) blit(buf.d, Math.trunc(f(f(f(px * 256) / pz) + 256)), Math.trunc(f(f(f(py * 256) / pz) + 192)), LIT[k]);
   }
 }

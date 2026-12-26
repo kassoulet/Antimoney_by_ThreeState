@@ -1,6 +1,6 @@
 // Slot 3 of 3s-money (init 0x401220, frame 0x401390, star lines 0x401000): a 256x256 byte texture gets additive (saturating, +0x3f) horizontal and vertical
 // lines every frame; the screen is that texture seen through a 512x384 polar warp table (angle -> row, radius -> column). Times are timeGetTime()/10 (centiseconds).
-// The picture shown at clock T is the texture drawn at T-40 ms (draw after the warp, shown next frame). x87 ops are rounded to f32 (the reference FPU is single precision); the warp table W is bit-exact vs the original's memory.
+// A picture shows the texture drawn during the picture before (the line drawing comes after the warp). x87 ops are rounded to f32 (the reference FPU is single precision); the warp table W is bit-exact vs the original's memory.
 const f32 = Math.fround, LG = Array.from({ length: 120 }, (_, i) => f32(Math.log10(i + 1)));
 export const W = new Uint16Array(512 * 384);
 for (let y = 0; y < 384; y++) { const Y = f32((y - 192) * f32(0.003125)); for (let x = 0; x < 512; x++) {
@@ -18,13 +18,15 @@ export function tex(t, len5c = 0, noText = true) {          // t = centiseconds;
   }
   return T;
 }
-export function frame(ms, out, len5c = 0, noText = true) { const T = tex(Math.floor((ms - 40) / 10), len5c, noText); for (let i = 0; i < out.length; i++) out[i] = T[W[i]]; return out; }
-// Palette (0x40c691(v)): indices < v white, the rest black; v = clamp(trunc(320 - 0.02 * (ms - t0)), 100, 255) while the music position is < 0x500; t0 = clock when slot 3 was enabled (800 ms in the golden run).
-export const level = (ms, t0 = 800) => Math.max(100, Math.min(255, Math.trunc(320 - 0.02 * (ms - t0))));
+// prev = clock of the previous picture
+export function frame(prev, out, len5c = 0, noText = true) { const T = tex(Math.floor(prev / 10), len5c, noText); for (let i = 0; i < out.length; i++) out[i] = T[W[i]]; return out; }
+// Palette (0x40c691(v)): indices < v white, the rest black; v = clamp(ftol(320 - 10 * (ms - t0) * 0.002f), 100, 255), f32 ops, while the music position is < 0x500; t0 = clock when slot 3 was enabled (800 ms in the golden run).
+export const level = (ms, t0 = 800) => Math.max(100, Math.min(255, Math.trunc(f32(320 - f32(10 * (ms - t0) * f32(0.002))))));
 // Text overlay (mode 7, cmd 7 p != 0; frame 0x401390 tail 0x40146f..): a 3584x200 byte mask (0x65 where GDI text is) is added with byte wrap (paddb-like, no saturation) to screen rows 92..291,
 // scrolled left by ftol(f32(dt*0.2)) % 3072 px, dt = clock - t0 (t0 = last frame with the slot disabled). Runs on the finished screen at the CURRENT clock (the star above is the previous frame's texture).
+export const scroll = (ms, t0) => Math.trunc(Math.fround(Math.max(0, ms - t0) * Math.fround(0.2))) % 3072;
 export function overlay(out, ms, t0, M) {
-  const off = Math.trunc(Math.fround(Math.max(0, ms - t0) * Math.fround(0.2))) % 3072;
+  const off = scroll(ms, t0);
   for (let r = 0; r < 200; r++) for (let x = 0; x < 512; x++) { const i = (92 + r) * 512 + x; out[i] = (out[i] + M[r * 3584 + x + off]) & 255; }
   return out;
 }

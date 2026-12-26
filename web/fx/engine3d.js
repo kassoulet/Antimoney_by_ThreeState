@@ -24,7 +24,8 @@ export const SIN = new Float32Array(1024), COS = new Float32Array(1024);
 for (let i = 0; i < 1024; i++) { const x = i * 6.283185307179586 * 0.0009765625;   /* built at init, before the first _ftol switches the FPU to single precision: double arguments */ SIN[i] = Math.sin(x); COS[i] = Math.cos(x); }
 // 3x3 row-major float32 matrices. 0x40a006: dst = A*B (dst[3i+o] = A[3i]*B[o] + A[3i+2]*B[o+6] + A[3i+1]*B[o+3], in that order, rounded to f32 after every op); 0x40a04f: dst[i] = M[3i..]·v (added z, y, x)
 export const mul = (A, B) => { const d = new Float32Array(9); for (let i = 0; i < 3; i++) for (let o = 0; o < 3; o++) d[3 * i + o] = f(f(f(A[3 * i] * B[o]) + f(A[3 * i + 2] * B[o + 6])) + f(A[3 * i + 1] * B[o + 3])); return d; };
-export const apply = (M, v) => [0, 1, 2].map(i => f(f(f(M[3 * i + 2] * v[2]) + f(M[3 * i + 1] * v[1])) + f(M[3 * i] * v[0])));   // single-precision x87: round after every op
+const row3 = (a, b, c, v) => f(f(f(c * v[2]) + f(b * v[1])) + f(a * v[0]));
+export const apply = (M, v) => [row3(M[0], M[1], M[2], v), row3(M[3], M[4], M[5], v), row3(M[6], M[7], M[8], v)];   // single-precision x87: round after every op
 const I = () => Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1);
 export const rotX = a => { const m = I(); a &= 1023; m[4] = COS[a]; m[5] = -SIN[a]; m[7] = SIN[a]; m[8] = COS[a]; return m; };   // 0x40a0a2
 export const rotY = a => { const m = I(); a &= 1023; m[0] = COS[a]; m[6] = -SIN[a]; m[2] = SIN[a]; m[8] = COS[a]; return m; };   // 0x40a0dd

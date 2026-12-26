@@ -18,10 +18,11 @@ export function keys(dt) {
 export const vertices = dt => { const R = keys(dt), V = []; for (let i = 0; i < 960; i++) V.push(hermite(R, i, 6, f(1.2000000476837158))); return V; };
 const FACES = Array.from({ length: 959 }, (_, k) => ({ i: [k, k + 1, k + 1], flag3c: true, type: 3 }));
 export const newState = () => ({ t0: null, cur: [0, 0, 0], prev: [0, 0, 0], tgt: [0, 0, 0], t1: 0, on: false });
+export const JUMP = 0x5dc;   // the original's chance of a camera jump per picture, of 32768
 // advances the camera state for the frame at clock `now` (rand = the C rand(), 0..32767) and draws into buf = {d, pitch, w, h}
-export function step(S, now, rand) {
+export function step(S, now, rand, jump = JUMP) {
   if (S.t0 === null) S.t0 = now;
-  if (rand() < 0x5dc) {
+  if (rand() < jump) {
     S.prev = S.cur.slice();
     S.tgt = [f(rand() % 400 - 200), f(rand() % 200 - 100), f(rand() % 300)];
     S.t1 = now; S.on = true;
@@ -33,8 +34,8 @@ export function step(S, now, rand) {
     S.cur = [0, 1, 2].map(k => f(f(s * S.prev[k]) + f(S.tgt[k] * u)));
   }
 }
-export function frame(S, now, rand, buf) {
-  step(S, now, rand);
+export function frame(S, now, rand, buf, jump = JUMP) {
+  step(S, now, rand, jump);
   const [x, y, z] = S.cur, pos = [x, y, f(z - 800)];
   const cam = { M: lookAt(pos, [x, y, z]), pos, fx: CF.fx, fy: CF.fy, cx: 256, cy: 192, near: 1 };
   return renderScene([{ V: vertices(now - S.t0), faces: FACES, ang: [0, 0, 0], pos: [0, 0, 0], euler: true, wire: true }], cam, buf, 0);

@@ -25,7 +25,7 @@ function splat(d, x, y, sz, tex) {
     o += 512 - sz; v = (v + step) | 0;
   }
 }
-// state after n enabled frames; now/t0 in ms (t0 = clock of the last disabled frame = when it was switched on), mask = 256x256, text = optional 512x100 overlay.
+// state after n enabled frames (n may be a fraction: the player holds the speed, compose.js); now/t0 in ms (t0 = clock of the last disabled frame = when it was switched on), mask = 256x256, text = optional 512x100 overlay.
 // Returns the sprite scale s. buf = {d: Uint8Array(512*384)}
 export function frame(P, n, now, t0, buf, mask, tex, text = null) {
   let s = f(f(Math.sin(f(now * f(0.001))) * 0.5) + 1.2000000476837158);
@@ -33,8 +33,8 @@ export function frame(P, n, now, t0, buf, mask, tex, text = null) {
   s = f(a + s);
   const c1 = Math.trunc(f(256 - f(s * 128))), c2 = Math.trunc(f(192 - f(s * 128))), d = buf.d;
   for (let i = 0; i < 1024; i++) {
-    const x0 = P[5 * i], y0 = P[5 * i + 1], z0 = P[5 * i + 2], vx = P[5 * i + 3], vy = P[5 * i + 4];
-    const x = (x0 + n * vx) & 0xffff, y = (y0 + n * vy) & 0xffff, z = (z0 + n * vy) & 0xffff;   // z grows by vy (not vz) in the original
+    const x0 = P[5 * i], y0 = P[5 * i + 1], z0 = P[5 * i + 2], vx = P[5 * i + 3], vy = P[5 * i + 4], dy = Math.floor(n * vy);
+    const x = (x0 + Math.floor(n * vx)) & 0xffff, y = (y0 + dy) & 0xffff, z = (z0 + dy) & 0xffff;   // z grows by vy (not vz) in the original
     const xo = x >> 8, yo = y >> 8, sz = z >> 11;
     if (!mask[(yo << 8) + xo] || !sz) continue;
     const X = Math.trunc(f(f(xo * s) + c1)) - (sz >> 1), Y = Math.trunc(f(f(yo * s) + c2)) - (sz >> 1);
