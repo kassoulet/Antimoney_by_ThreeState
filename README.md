@@ -1,5 +1,16 @@
 # 3s-money (Three State, "antimoney", 64k) - web port, work in progress
 
+<!-- screenshots -->
+<p align="center">
+<a href="https://kassoulet.github.io/Antimoney_by_ThreeState/"><img src="figures/screenshots/1.webp" width="24%" alt="Screenshot 1 of the web port"></a>
+<a href="https://kassoulet.github.io/Antimoney_by_ThreeState/"><img src="figures/screenshots/2.webp" width="24%" alt="Screenshot 2 of the web port"></a>
+<a href="https://kassoulet.github.io/Antimoney_by_ThreeState/"><img src="figures/screenshots/3.webp" width="24%" alt="Screenshot 3 of the web port"></a>
+<a href="https://kassoulet.github.io/Antimoney_by_ThreeState/"><img src="figures/screenshots/4.webp" width="24%" alt="Screenshot 4 of the web port"></a>
+</p>
+
+Pictures of the web port. [Play it in the browser](https://kassoulet.github.io/Antimoney_by_ThreeState/).
+<!-- /screenshots -->
+
 `cd web && python3 -m http.server` then open the page: 512x384 canvas shown at 4:3, play/pause and seek bar (seek = set the audio clock; the video is a function of it). The size selector shows it at 512x384, in a 1024x512 box (the 4:3 picture fills the height, black bars on the sides) or fullscreen; the picture keeps its 4:3 aspect ratio in every mode. Fullscreen uses the Fullscreen API; if the browser refuses it (an embedded frame without allowfullscreen, or a headless window that is never focused) the player fills the viewport instead, and Escape leaves that mode.
 
 ## Status (honest)
