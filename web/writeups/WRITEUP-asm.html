@@ -102,11 +102,12 @@ the two bounds.</li>
 the three products are each <code>mul</code> + <code>shrd 15</code>,
 then <code>* 14 / 494</code> and an even mask.</li>
 <li>Instrument synth (0x40d105): written in C with float temporaries but
-the FPU runs at 24-bit precision, so every x87 operation rounds to a
-float; the double constants it loads (0.765367, 1.847759, pi/1024, 1/12)
-are still double operands, so one rounding happens where JS would round
-twice: the port has <code>mul24</code>/<code>div24</code> helpers for
-those, and correctly rounded
+the FPU of the reference runs at 24-bit precision (whether a real
+Windows machine did is open, see the README), so every x87 operation
+rounds to a float; the double constants it loads (0.765367, 1.847759,
+pi/1024, 1/12) are still double operands, so one rounding happens where
+JS would round twice: the port has <code>mul24</code>/<code>div24</code>
+helpers for those, and correctly rounded
 <code>sin</code>/<code>tan</code>/<code>2^x</code>.</li>
 </ul>
 </body>
